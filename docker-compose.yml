@@ -1,0 +1,149 @@
+name: load_balancer
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres-primary:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-lbpass}
+      POSTGRES_DB: lbdb
+      REPL_PASSWORD: ${REPL_PASSWORD:-replpass}
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=5",
+              "-c", "max_replication_slots=5"]
+    volumes:
+      - ./docker/primary-init.sh:/docker-entrypoint-initdb.d/primary-init.sh:ro
+      - pg_primary_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5442:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lbdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  postgres-replica:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.replica
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-lbpass}
+      REPL_PASSWORD: ${REPL_PASSWORD:-replpass}
+      PRIMARY_HOST: postgres-primary
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5443:5432"
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lbdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 25s
+
+  backend-a:
+    build: .
+    command: ["python3", "services/user_api.py", "9001", "A", "5"]
+    environment:
+      PG_PRIMARY_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-primary:5432/lbdb
+      PG_REPLICA_DSNS: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+      PG_REPORT_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+
+  backend-b:
+    build: .
+    command: ["python3", "services/user_api.py", "9002", "B", "25"]
+    environment:
+      PG_PRIMARY_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-primary:5432/lbdb
+      PG_REPLICA_DSNS: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+      PG_REPORT_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+
+  backend-c:
+    build: .
+    command: ["python3", "services/user_api.py", "9003", "C", "120"]
+    environment:
+      PG_PRIMARY_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-primary:5432/lbdb
+      PG_REPLICA_DSNS: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+      PG_REPORT_DSN: postgresql://postgres:${PG_PASSWORD:-lbpass}@postgres-replica:5432/lbdb
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+
+  balancer:
+    build: .
+    volumes:
+      - ./deploy/tls:/app/deploy/tls:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend-a:
+        condition: service_started
+      backend-b:
+        condition: service_started
+      backend-c:
+        condition: service_started
+    environment:
+      LB_HOST: "0.0.0.0"
+      LB_PORT: "8443"
+      LB_MODE: "l7"
+      LB_BACKENDS: "backend-a:9001,backend-b:9002,backend-c:9003"
+      LB_USE_CACHE: "1"
+      LB_CACHE_TTL: "30"
+      LB_ALGORITHM: "least_latency"
+      LB_WORKERS: "8"
+      REDIS_URL: "redis://redis:6379/0"
+      TLS_CERT: "/app/deploy/tls/cert.pem"
+      TLS_KEY: "/app/deploy/tls/key.pem"
+      LB_FAIL_THRESHOLD: "3"
+      LB_RECOVER_SUCCESSES: "2"
+      LB_COOLDOWN: "5"
+      LB_HEALTH_INTERVAL: "1"
+      LB_HEALTH_PATH: "/healthz"
+      LB_RATE_LIMIT_RPS: "0"
+      LB_MAX_INFLIGHT: "5000"
+    ports:
+      - "127.0.0.1:8443:8443"
+    healthcheck:
+      test: ["CMD", "python3", "/app/docker/healthcheck.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 8s
+
+  #   docker compose --profile tools run --rm loadtest -t8 -c400 -d30s --latency https://balancer:8443/api/echo
+  loadtest:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.loadtest
+    profiles: ["tools"]
+    depends_on:
+      - balancer
+
+volumes:
+  pg_primary_data:
+  pg_replica_data:

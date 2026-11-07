@@ -1,0 +1,45 @@
+[Unit]
+Description=Async Load Balancer
+Documentation=file:///opt/lb_project/README.md
+After=network-online.target redis-server.service
+Wants=redis-server.service network-online.target
+
+[Service]
+Type=simple
+User=lbuser
+Group=lbuser
+WorkingDirectory=/opt/lb_project
+Environment=PYTHONUNBUFFERED=1
+
+Environment=LB_HOST=0.0.0.0
+Environment=LB_PORT=8443
+Environment=LB_MODE=l7
+Environment=LB_BACKENDS=127.0.0.1:9001,127.0.0.1:9002,127.0.0.1:9003
+Environment=LB_ALGORITHM=least_latency
+Environment=LB_WORKERS=4
+Environment=REDIS_URL=redis://127.0.0.1:6379/0
+Environment=LB_USE_CACHE=1
+Environment=LB_CACHE_TTL=30
+Environment=LB_HEALTH_INTERVAL=1
+Environment=LB_HEALTH_PATH=/healthz
+Environment=LB_FAIL_THRESHOLD=3
+Environment=LB_RECOVER_SUCCESSES=2
+Environment=LB_RATE_LIMIT_RPS=0
+Environment=LB_MAX_INFLIGHT=2000
+Environment=TLS_CERT=/etc/lb/tls/cert.pem
+Environment=TLS_KEY=/etc/lb/tls/key.pem
+
+ExecStart=/opt/lb_project/venv/bin/python3 core/prod_balancer.py
+Restart=on-failure
+RestartSec=2
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/log/lb_project
+PrivateTmp=true
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target

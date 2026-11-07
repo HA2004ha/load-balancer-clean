@@ -1,0 +1,6 @@
+services:
+  balancer:
+    environment:
+      LB_RATE_LIMIT_RPS: "20"
+      LB_RATE_LIMIT_BURST: "10"
+      LB_MAX_INFLIGHT: "30"
