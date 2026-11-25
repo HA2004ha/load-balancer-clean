@@ -63,6 +63,12 @@ class Backend:
             return False
         return self.breaker.available if self.breaker else True
 
+    def acquire(self) -> bool:
+        """Claim a request slot, including the single half-open probe slot."""
+        if not self.healthy:
+            return False
+        return self.breaker.acquire() if self.breaker else True
+
     def snapshot(self) -> dict:
         return {
             "address": self.name,
@@ -116,19 +122,33 @@ class LoadBalancer:
         """Select an available backend in round-robin order."""
         for _ in range(len(self.backends)):
             b = next(self._cycle)
-            if b.available:
+            if b.available and b.acquire():
                 return b
         raise NoHealthyBackend("No healthy backend available")
+
+    def _acquire_dynamic(self, candidates: List[Backend]) -> Backend:
+        """Pick by score, retrying if a half-open probe slot is already claimed."""
+        for b in sorted(candidates, key=self.score):
+            if b.acquire():
+                return b
+        raise NoHealthyBackend("No backend probe slot available")
 
     def pick_backend_dynamic(self) -> Backend:
         """Select by weighted latency or P2C, prioritizing unmeasured backends."""
         candidates = self._candidates()
         if len(candidates) == 1:
-            return candidates[0]
+            if candidates[0].acquire():
+                return candidates[0]
+            raise NoHealthyBackend("No healthy backend available")
         if self.algorithm == "p2c":
             a, b = random.sample(candidates, 2)
-            return a if self.score(a) <= self.score(b) else b
-        return min(candidates, key=self.score)
+            first, second = (a, b) if self.score(a) <= self.score(b) else (b, a)
+            if first.acquire():
+                return first
+            if second.acquire():
+                return second
+            raise NoHealthyBackend("No backend probe slot available")
+        return self._acquire_dynamic(candidates)
 
     def choose(self) -> Backend:
         if not self.dynamic or self.algorithm == "round_robin":

@@ -130,6 +130,16 @@ class TestCircuitBreaker:
         cb.record_success()
         assert cb.state == cb.CLOSED
 
+    def test_half_open_allows_one_probe_at_a_time(self):
+        cb = CircuitBreaker("b", fail_threshold=1, cooldown=0.0, probe_successes=2)
+        cb.record_failure()
+        assert cb.available is True
+        assert cb.acquire() is True
+        assert cb.available is False
+        assert cb.acquire() is False
+        cb.record_success()
+        assert cb.available is True
+
     def test_failed_probe_reopens(self):
         cb = CircuitBreaker("b", fail_threshold=1, cooldown=0.0, probe_successes=2)
         cb.record_failure()

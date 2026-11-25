@@ -207,12 +207,15 @@ class CircuitBreaker:
             return False
         return not self._probe_in_flight
 
-    @property
-    def is_probe_slot(self) -> bool:
-        return self.state == self.HALF_OPEN
-
-    def acquire_probe(self):
-        self._probe_in_flight = True
+    def acquire(self) -> bool:
+        """Reserve the single probe slot allowed while the circuit is half-open."""
+        if not self.available:
+            return False
+        if self.state == self.HALF_OPEN:
+            if self._probe_in_flight:
+                return False
+            self._probe_in_flight = True
+        return True
 
     def record_success(self):
         self.consecutive_failures = 0
