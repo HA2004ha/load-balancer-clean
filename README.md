@@ -85,6 +85,22 @@ LB_USE_CACHE=0 REDIS_URL=redis://127.0.0.1:6391/0 \
 
 Disable caching first when integrating a new API. Assess authentication, session storage, cache policy, large uploads, streaming, and protocol compatibility before enabling it. This example is HTTP inside a trusted network, not a public deployment prescription.
 
+## Control room dashboard
+
+`dashboard/` contains a local, dependency-free web UI for the same commands:
+live `/_lb/stats`, Docker Compose health and logs, pytest / stack verification /
+benchmark jobs with streaming output, a request playground and the Persian
+project reports. It binds to `127.0.0.1` by default.
+
+```bash
+python3 dashboard/server.py
+# open http://127.0.0.1:8765/
+```
+
+See [dashboard/README_FA.md](dashboard/README_FA.md) for the feature list,
+security notes and API. The dashboard can run Docker and tests, so do not expose
+it beyond a trusted local machine without a token and an outer TLS proxy.
+
 ## Configuration
 
 CLI overrides environment values. Run `core/prod_balancer.py [workers] [--l4|--l7] [--cache|--no-cache] [--no-tls]`.

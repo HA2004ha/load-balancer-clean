@@ -99,13 +99,18 @@ async def aggregate_stats(settings: Settings) -> dict:
         "upstream_errors": total("upstream_errors"),
         "throttled": total("throttled"),
         "invalidations": total("invalidations"),
+        "inflight": total("inflight"),
+        "algorithm": workers[0].get("algorithm") if workers else None,
         "health_check": next((w.get("health_check") for w in workers
                               if w.get("health_check")), None),
         # This is one worker's limiter snapshot, not an aggregate of local state.
         "rate_limit": workers[0].get("rate_limit") if workers else None,
-        "cache": {"hits": hits, "misses": misses,
+        "cache": {"enabled": any(w.get("cache", {}).get("enabled", False)
+                                 for w in workers),
+                  "hits": hits, "misses": misses,
                   "hit_ratio_pct": round(hits / (hits + misses) * 100, 2)
                   if hits + misses else 0.0,
+                  "stored": total("stored", "cache"),
                   "coalesced": total("coalesced", "cache"),
                   "redis_errors": total("redis_errors", "cache")},
         "connection_pool": {"created": total("connections_created", "connection_pool"),

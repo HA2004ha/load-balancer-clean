@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>اتاق کنترل Load Balancer</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">LB</div>
+      <div>
+        <strong>اتاق کنترل</strong>
+        <span>Load Balancer</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="mainNav">
+      <button class="nav-item active" data-tab="overview">
+        <span class="nav-icon">◈</span><span>نمای کلی</span>
+      </button>
+      <button class="nav-item" data-tab="tests">
+        <span class="nav-icon">✓</span><span>تست و سنجش</span>
+      </button>
+      <button class="nav-item" data-tab="playground">
+        <span class="nav-icon">⇄</span><span>ارسال درخواست</span>
+      </button>
+      <button class="nav-item" data-tab="reports">
+        <span class="nav-icon">▤</span><span>گزارش‌ها</span>
+      </button>
+      <button class="nav-item" data-tab="stack">
+        <span class="nav-icon">▣</span><span>سرویس‌ها</span>
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <span class="nav-icon">⚙</span><span>تنظیمات</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="status-line">
+        <span class="dot" id="sideDot"></span>
+        <span id="sideStatus">در حال اتصال…</span>
+      </div>
+      <div class="meta-small" id="sideLbUrl">—</div>
+      <div class="meta-small" id="sideProject">—</div>
+      <div class="meta-small" id="sideTime">—</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">نمای کلی</h1>
+        <p class="subtitle" id="pageSubtitle">وضعیت لحظه‌ای لود بالانسر، بک‌اندها و کش</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="live-pill" id="livePill"><span class="dot"></span><span>آفلاین</span></div>
+        <button class="btn ghost" id="refreshBtn" title="به‌روزرسانی">↻ به‌روزرسانی</button>
+        <button class="btn ghost" id="openSettingsBtn" title="تنظیمات">⚙</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section class="tab active" id="tab-overview">
+      <div class="hero card" id="heroCard">
+        <div class="hero-main">
+          <div class="eyebrow">Load Balancer</div>
+          <div class="hero-title" id="heroTitle">در انتظار اتصال…</div>
+          <div class="hero-meta">
+            <span id="heroUptime">uptime —</span>
+            <span id="heroAlgorithm">algorithm —</span>
+            <span id="heroWorkers">workers —</span>
+            <span id="heroTls">TLS —</span>
+          </div>
+        </div>
+        <div class="hero-side">
+          <div class="hero-stat"><span id="heroRps">0</span><small>درخواست / ثانیه</small></div>
+          <div class="hero-stat"><span id="heroServed">0</span><small>کل درخواست‌ها</small></div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="card kpi">
+          <div class="kpi-label">درخواست در ثانیه</div>
+          <div class="kpi-value" id="kpiRps">—</div>
+          <div class="kpi-foot" id="kpiRpsFoot">از آخرین نمونه</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Cache hit ratio</div>
+          <div class="kpi-value" id="kpiHit">—</div>
+          <div class="kpi-foot" id="kpiHitFoot">hits / misses</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">خطای upstream</div>
+          <div class="kpi-value" id="kpiErrors">—</div>
+          <div class="kpi-foot" id="kpiErrorsFoot">5xx / timeout</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">ردشده (throttle)</div>
+          <div class="kpi-value" id="kpiThrottled">—</div>
+          <div class="kpi-foot" id="kpiThrottledFoot">429 / 503</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">بک‌اند سالم</div>
+          <div class="kpi-value" id="kpiHealthy">—</div>
+          <div class="kpi-foot" id="kpiHealthyFoot">از مجموع</div>
+        </div>
+        <div class="card kpi">
+          <div class="kpi-label">Worker زنده</div>
+          <div class="kpi-value" id="kpiWorkers">—</div>
+          <div class="kpi-foot" id="kpiWorkersFoot">فرایند مستقل</div>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h2>ترافیک لحظه‌ای</h2>
+            <p class="muted">نمونه‌گیری هر <span id="refreshLabel">۱</span> ثانیه از <code>/_lb/stats</code></p>
+          </div>
+          <div class="legend">
+            <span><i class="swatch teal"></i> درخواست/ثانیه</span>
+            <span><i class="swatch amber"></i> Cache hit %</span>
+            <span><i class="swatch red"></i> خطا</span>
+          </div>
+        </div>
+        <canvas id="trafficChart" height="220"></canvas>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>بک‌اندها</h2>
+            <span class="badge" id="backendsBadge">—</span>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="backendsTable">
+              <thead>
+                <tr>
+                  <th>Backend</th><th>وضعیت</th><th>سهم</th><th>درخواست</th>
+                  <th>تأخیر</th><th>فعال</th><th>Circuit</th>
+                </tr>
+              </thead>
+              <tbody><tr><td colspan="7" class="empty">داده‌ای نیست</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="stack-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>کش و اتصال</h2>
+              <span class="badge" id="cacheBadge">—</span>
+            </div>
+            <div class="mini-grid">
+              <div><span class="mini-label">Hits</span><strong id="cacheHits">—</strong></div>
+              <div><span class="mini-label">Misses</span><strong id="cacheMisses">—</strong></div>
+              <div><span class="mini-label">Coalesced</span><strong id="cacheCoalesced">—</strong></div>
+              <div><span class="mini-label">Redis errors</span><strong id="cacheErrors">—</strong></div>
+              <div><span class="mini-label">Pool created</span><strong id="poolCreated">—</strong></div>
+              <div><span class="mini-label">Pool reused</span><strong id="poolReused">—</strong></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>دیتابیس</h2>
+              <span class="badge" id="dbBadge">—</span>
+            </div>
+            <div class="mini-grid">
+              <div><span class="mini-label">Primary users</span><strong id="dbPrimary">—</strong></div>
+              <div><span class="mini-label">Replica users</span><strong id="dbReplica">—</strong></div>
+              <div><span class="mini-label">Replication</span><strong id="dbRepl">—</strong></div>
+              <div><span class="mini-label">Lag</span><strong id="dbLag">—</strong></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>سرویس‌ها</h2>
+              <a class="link" href="#" data-goto="stack">مشاهده همه ←</a>
+            </div>
+            <div id="stackMini" class="stack-mini"><span class="muted">در حال خواندن…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Workerها</h2>
+          <span class="badge" id="workersBadge">—</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table compact" id="workersTable">
+            <thead>
+              <tr><th>PID</th><th>درخواست</th><th>خطا</th><th>Throttle</th>
+                  <th>Cache hit</th><th>Backends</th></tr>
+            </thead>
+            <tbody><tr><td colspan="6" class="empty">داده‌ای نیست</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <button class="btn primary" data-job="verify_stack">اجرای بررسی استک</button>
+        <button class="btn" data-job="pytest">اجرای تست‌ها</button>
+        <button class="btn" data-stack="restart_service" data-service="balancer">ری‌استارت بالانسر</button>
+        <button class="btn" data-goto="playground">ارسال درخواست آزمایشی</button>
+      </div>
+    </section>
+
+    <!-- TESTS -->
+    <section class="tab" id="tab-tests">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>پیش‌نیازها</h2>
+            <p class="muted">وضعیت محیط اجرا و ابزارهای تست</p>
+          </div>
+          <button class="btn ghost" id="preflightRefresh">↻ بررسی دوباره</button>
+        </div>
+        <div class="check-grid" id="preflightGrid">
+          <div class="empty">در حال بررسی…</div>
+        </div>
+      </div>
+
+      <div class="job-grid">
+        <div class="card job-card" data-kind="pytest">
+          <div class="job-card-head"><h3>تست‌های واحد و یکپارچه</h3><span class="badge">pytest</span></div>
+          <p>کل مجموعه تست‌ها را با Redis موقت اجرا می‌کند و خلاصهٔ pass/fail را نشان می‌دهد.</p>
+          <div class="job-card-foot"><span class="hint">نیازمند: venv + packages + Redis :6391</span><button class="btn primary run-job" data-kind="pytest">اجرا</button></div>
+        </div>
+        <div class="card job-card" data-kind="verify_stack">
+          <div class="job-card-head"><h3>بررسی استک Docker</h3><span class="badge">15 checks</span></div>
+          <p>کش، invalidation، keep-alive، PostgreSQL واقعی، replication و قطع/بازگشت backend را می‌سنجد.</p>
+          <div class="job-card-foot"><span class="hint">نیازمند: استک بالا</span><button class="btn primary run-job" data-kind="verify_stack">اجرا</button></div>
+        </div>
+        <div class="card job-card" data-kind="benchmark_quick">
+          <div class="job-card-head"><h3>بنچمارک سریع</h3><span class="badge">~۲ دقیقه</span></div>
+          <p>چهار سناریوی worker/cache/throttle/algorithm با wrk و ۵ ثانیه برای هر حالت.</p>
+          <div class="job-card-foot"><span class="hint">نیازمند: wrk + TLS + Redis</span><button class="btn primary run-job" data-kind="benchmark_quick">اجرا</button></div>
+        </div>
+        <div class="card job-card" data-kind="benchmark_full">
+          <div class="job-card-head"><h3>بنچمارک کامل</h3><span class="badge">~۱۰ دقیقه</span></div>
+          <p>همان سناریوها با ۱۵ ثانیه و ۴۰۰ اتصال؛ برای گزارش نهایی.</p>
+          <div class="job-card-foot"><span class="hint">نیازمند: wrk + TLS + Redis</span><button class="btn primary run-job" data-kind="benchmark_full">اجرا</button></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>آماده‌سازی محیط</h2></div>
+          <div class="setup-list">
+            <div class="setup-row">
+              <div><strong>Virtualenv</strong><span class="muted">ساخت .venv با Python میزبان</span></div>
+              <button class="btn run-job" data-kind="venv_setup">ساخت</button>
+            </div>
+            <div class="setup-row">
+              <div><strong>نصب وابستگی‌ها</strong><span class="muted">redis, asyncpg, pytest</span></div>
+              <button class="btn run-job" data-kind="pip_install">نصب</button>
+            </div>
+            <div class="setup-row">
+              <div><strong>Redis موقت تست</strong><span class="muted">127.0.0.1:6391 — داده‌اش دور ریختنی است</span></div>
+              <div class="row-actions">
+                <button class="btn run-job" data-kind="test_redis_start">روشن</button>
+                <button class="btn ghost run-job" data-kind="test_redis_stop">خاموش</button>
+              </div>
+            </div>
+            <div class="setup-row">
+              <div><strong>گواهی TLS محلی</strong><span class="muted">۳۰ روز اعتبار برای localhost</span></div>
+              <button class="btn ghost danger" id="regenTlsBtn">تولید مجدد</button>
+            </div>
+            <div class="setup-row">
+              <div><strong>پاک‌سازی کش</strong><span class="muted">FLUSHDB روی Redis استک</span></div>
+              <button class="btn ghost danger" id="flushCacheBtn">پاک‌سازی</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>تاریخچهٔ اجرا</h2><span class="badge" id="jobHistoryBadge">—</span></div>
+          <div class="table-wrap">
+            <table class="table compact" id="jobHistoryTable">
+              <thead><tr><th>زمان</th><th>کار</th><th>وضعیت</th><th>خلاصه</th><th></th></tr></thead>
+              <tbody><tr><td colspan="5" class="empty">هنوز کاری اجرا نشده</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAYGROUND -->
+    <section class="tab" id="tab-playground">
+      <div class="playground">
+        <div class="card">
+          <div class="card-head">
+            <h2>درخواست به Load Balancer</h2>
+            <span class="badge" id="pgTarget">—</span>
+          </div>
+          <div class="preset-row" id="presetRow">
+            <button class="chip" data-preset="echo">/api/echo</button>
+            <button class="chip" data-preset="whoami">/api/whoami</button>
+            <button class="chip" data-preset="users">GET /api/users</button>
+            <button class="chip" data-preset="create">POST /api/users</button>
+            <button class="chip" data-preset="slow">/api/slow?ms=200</button>
+            <button class="chip" data-preset="report">/api/reports/summary</button>
+            <button class="chip" data-preset="meta">/api/meta</button>
+            <button class="chip" data-preset="stats">/_lb/stats</button>
+          </div>
+
+          <div class="form-grid">
+            <label class="field method-field">
+              <span>متد</span>
+              <select id="pgMethod">
+                <option>GET</option><option>POST</option><option>PUT</option>
+                <option>PATCH</option><option>DELETE</option><option>HEAD</option>
+              </select>
+            </label>
+            <label class="field path-field">
+              <span>مسیر</span>
+              <input id="pgPath" value="/api/echo" dir="ltr" spellcheck="false">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>هدرها (هر خط <code>Name: Value</code>)</span>
+            <textarea id="pgHeaders" rows="3" dir="ltr" spellcheck="false" placeholder="Authorization: Bearer alice&#10;X-Client-Id: demo"></textarea>
+          </label>
+
+          <label class="field">
+            <span>بدنه</span>
+            <textarea id="pgBody" rows="5" dir="ltr" spellcheck="false" placeholder='{"name": "demo"}'></textarea>
+          </label>
+
+          <div class="form-actions">
+            <button class="btn primary" id="pgSend">ارسال درخواست</button>
+            <button class="btn ghost" id="pgClear">پاک کردن</button>
+            <span class="hint" id="pgHint">درخواست از سمت سرور داشبورد به LB ارسال می‌شود.</span>
+          </div>
+        </div>
+
+        <div class="card response-card">
+          <div class="card-head">
+            <h2>پاسخ</h2>
+            <div class="response-meta" id="pgMeta">—</div>
+          </div>
+          <div class="response-tabs">
+            <button class="rtab active" data-rtab="body">Body</button>
+            <button class="rtab" data-rtab="headers">Headers</button>
+            <button class="rtab" data-rtab="raw">Raw</button>
+          </div>
+          <pre class="response-body" id="pgResponse">هنوز درخواستی ارسال نشده است.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>درخواست‌های اخیر</h2><button class="btn ghost small" id="pgClearHistory">پاک کردن تاریخچه</button></div>
+        <div class="table-wrap">
+          <table class="table compact" id="pgHistoryTable">
+            <thead><tr><th>زمان</th><th>متد</th><th>مسیر</th><th>Status</th><th>زمان پاسخ</th><th></th></tr></thead>
+            <tbody><tr><td colspan="6" class="empty">—</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="tab" id="tab-reports">
+      <div class="reports-layout">
+        <aside class="card reports-sidebar">
+          <div class="card-head">
+            <h2>اسناد</h2>
+            <span class="badge" id="reportsCount">—</span>
+          </div>
+          <input class="search" id="reportsSearch" placeholder="جست‌وجو…">
+          <div id="reportsList" class="reports-list"><span class="muted">در حال خواندن…</span></div>
+        </aside>
+        <div class="card report-view">
+          <div class="card-head report-head">
+            <div>
+              <h2 id="reportTitle">یک سند انتخاب کن</h2>
+              <p class="muted" id="reportPath">—</p>
+            </div>
+            <div class="row-actions">
+              <button class="btn ghost small" id="reportRawBtn" disabled>متن خام</button>
+              <a class="btn ghost small" id="reportFileBtn" href="#" target="_blank" rel="noreferrer">فایل اصلی</a>
+            </div>
+          </div>
+          <div class="report-content markdown" id="reportContent">
+            <div class="empty">از فهرست سمت راست یک گزارش انتخاب کن.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STACK -->
+    <section class="tab" id="tab-stack">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>کنترل استک Docker</h2>
+            <p class="muted">پروژهٔ Compose: <code id="stackProject">—</code></p>
+          </div>
+          <div class="row-actions">
+            <button class="btn ghost" id="stackRefresh">↻ به‌روزرسانی</button>
+            <button class="btn primary" data-stack="up">بالا آوردن</button>
+            <button class="btn" data-stack="start">Start</button>
+            <button class="btn" data-stack="stop">Stop</button>
+            <button class="btn" data-stack="restart">Restart</button>
+            <button class="btn ghost danger" data-stack="down">Down</button>
+          </div>
+        </div>
+        <div class="container-grid" id="containerGrid"><div class="empty">در حال خواندن…</div></div>
+        <div class="table-wrap">
+          <table class="table" id="containersTable">
+            <thead><tr><th>نام</th><th>سرویس</th><th>وضعیت</th><th>Health</th><th>پورت‌ها</th><th></th></tr></thead>
+            <tbody><tr><td colspan="6" class="empty">داده‌ای نیست</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>لاگ زندهٔ سرویس</h2>
+            <p class="muted">مثل <code>docker compose logs -f</code>، بدون ترمینال</p>
+          </div>
+          <div class="row-actions">
+            <select id="logService">
+              <option value="balancer">balancer</option>
+              <option value="backend-a">backend-a</option>
+              <option value="backend-b">backend-b</option>
+              <option value="backend-c">backend-c</option>
+              <option value="redis">redis</option>
+              <option value="postgres-primary">postgres-primary</option>
+              <option value="postgres-replica">postgres-replica</option>
+            </select>
+            <button class="btn primary" id="logConnect">اتصال</button>
+            <button class="btn ghost" id="logDisconnect" disabled>قطع</button>
+            <button class="btn ghost small" id="logClear">پاک کردن</button>
+          </div>
+        </div>
+        <pre class="console" id="logConsole">برای دیدن لاگ، سرویس را انتخاب و «اتصال» را بزن.</pre>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="tab" id="tab-settings">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>تنظیمات اتصال</h2></div>
+          <form id="settingsForm" class="form">
+            <label class="field">
+              <span>آدرس Load Balancer</span>
+              <input name="lb_url" dir="ltr" placeholder="https://127.0.0.1:8443">
+            </label>
+            <label class="field checkbox-field">
+              <input type="checkbox" name="lb_insecure">
+              <span>پذیرش گواهی self-signed (فقط محیط محلی)</span>
+            </label>
+            <label class="field">
+              <span>نام پروژهٔ Docker Compose</span>
+              <input name="compose_project" dir="ltr">
+            </label>
+            <label class="field">
+              <span>آدرس Redis موقت تست</span>
+              <input name="test_redis_url" dir="ltr">
+            </label>
+            <label class="field">
+              <span>مسیر Python محیط مجازی</span>
+              <input name="venv_python" dir="ltr">
+            </label>
+            <label class="field">
+              <span>فاصلهٔ به‌روزرسانی (ms)</span>
+              <input name="refresh_ms" type="number" min="250" max="30000" step="250" dir="ltr">
+            </label>
+            <label class="field">
+              <span>توکن دسترسی (اختیاری)</span>
+              <input name="auth_token" type="password" dir="ltr" autocomplete="new-password">
+            </label>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">ذخیره</button>
+              <button class="btn ghost" type="button" id="settingsTest">تست اتصال</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>محیط اجرا</h2></div>
+          <div class="info-list" id="envInfo">
+            <div><span>نسخهٔ داشبورد</span><strong id="infoVersion">—</strong></div>
+            <div><span>Python</span><strong id="infoPython">—</strong></div>
+            <div><span>ریشهٔ کد</span><code id="infoRoot">—</code></div>
+            <div><span>ریشهٔ گزارش‌ها</span><code id="infoPrivate">—</code></div>
+            <div><span>PID</span><strong id="infoPid">—</strong></div>
+            <div><span>زمان سرور</span><strong id="infoTime">—</strong></div>
+          </div>
+          <div class="security-note">
+            <strong>نکتهٔ امنیتی</strong>
+            <p>این داشبورد می‌تواند Docker Compose و تست‌ها را اجرا کند. پیش‌فرض فقط روی <code>127.0.0.1</code> گوش می‌دهد و هیچ endpoint احراز هویت‌شده‌ای برای اجرای دستور دلخواه ندارد. اگر روی شبکه بازش می‌کنی، حتماً توکن بگذار و پشت یک پراکسی مطمئن قرار بده.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>معادل ترمینال</h2></div>
+        <div class="code-list">
+          <div><span>بالا آوردن استک</span><code dir="ltr">docker compose -p <span class="proj">lb_review</span> up -d --build --wait</code></div>
+          <div><span>تست‌ها</span><code dir="ltr">REDIS_URL=redis://127.0.0.1:6391/0 .venv/bin/python -m pytest -q -ra</code></div>
+          <div><span>بررسی استک</span><code dir="ltr">.venv/bin/python tests/verify_stack.py</code></div>
+          <div><span>بنچمارک سریع</span><code dir="ltr">LB_PORT=9443 REDIS_URL=redis://127.0.0.1:6391/0 .venv/bin/python tests/benchmark.py --quick</code></div>
+          <div><span>اجرای داشبورد</span><code dir="ltr">python3 dashboard/server.py</code></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- JOB DRAWER -->
+<div class="drawer" id="jobDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <strong id="drawerTitle">اجرای فرمان</strong>
+      <span class="badge" id="drawerStatus">—</span>
+    </div>
+    <div class="row-actions">
+      <button class="btn ghost small" id="drawerCancel">توقف</button>
+      <button class="btn ghost small" id="drawerClose">بستن</button>
+    </div>
+  </div>
+  <pre class="console drawer-console" id="drawerConsole"></pre>
+</div>
+
+<!-- TOKEN MODAL -->
+<div class="modal-backdrop" id="tokenModal" hidden>
+  <div class="modal">
+    <h2>توکن دسترسی</h2>
+    <p class="muted">این داشبورد با توکن محافظت شده است.</p>
+    <input id="tokenInput" type="password" dir="ltr" placeholder="DASH_TOKEN">
+    <div class="form-actions">
+      <button class="btn primary" id="tokenSave">ورود</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
